@@ -12,7 +12,7 @@ gi.require_version('Pango', '1.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
 
 from downloads.youtube import download_youtube, is_youtube_url, ytdlp_available
-from library.scanner import scan_videos, search_videos
+from library.scanner import detect_obs_recording_folders, scan_videos, search_videos
 from player.player import play_video, PlayerError
 from storage.settings import AppSettings
 
@@ -23,7 +23,10 @@ class LocalFlixWindow(Gtk.Window):
         self.set_default_size(1080, 720)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.settings = AppSettings()
+        for obs_folder in detect_obs_recording_folders():
+            self.settings.add_folder(obs_folder, recursive=False)
         self.folders = self.settings.get_folders()
+        self.flat_folders = self.settings.get_flat_folders()
         self.videos = []
         self.query = ''
         self.view_mode = 'list'
@@ -38,22 +41,22 @@ class LocalFlixWindow(Gtk.Window):
     def _build(self):
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-            window { background: #0d0e18; color: #f3f1ff; }
-            .sidebar { background: #10111d; border-right: 1px solid #29243f; }
-            .brand { font-size: 19px; font-weight: bold; color: #f5f2ff; }
-            .brand-icon { color: #a25cff; font-size: 25px; }
-            .title { font-size: 23px; font-weight: bold; color: #f3f1ff; }
-            .muted { color: #9692ad; }
-            .section { font-size: 14px; font-weight: bold; color: #eeeaff; }
-            entry, treeview { background: #171725; color: #f1efff; border: 1px solid #29283c; border-radius: 9px; }
-            entry { padding: 10px 12px; }
-            treeview:selected { background: #5726c9; }
-            button { padding: 9px 13px; background: #191929; color: #d9d5ec; border: 1px solid #2b2940; border-radius: 9px; }
-            button:hover { background: #26223d; }
-            button.accent { background: #642de0; color: white; border-color: #773df0; }
-            button.nav { background: transparent; border-color: transparent; color: #aaa6c1; }
-            button.nav-active { background: #30205e; color: #fff; border-color: #6740d9; }
-            .video-card { background: #171725; border: 1px solid #29283c; border-radius: 10px; padding: 7px; }
+            window { background: #202124; color: #e8eaed; }
+            .sidebar { background: #252629; border-right: 1px solid #3c4043; }
+            .brand { font-size: 18px; font-weight: bold; color: #f1f3f4; }
+            .brand-icon { color: #bdc1c6; font-size: 21px; }
+            .title { font-size: 22px; font-weight: bold; color: #f1f3f4; }
+            .muted { color: #9aa0a6; }
+            .section { font-size: 14px; font-weight: bold; color: #e8eaed; }
+            entry, treeview { background: #292a2d; color: #e8eaed; border: 1px solid #5f6368; border-radius: 4px; }
+            entry { padding: 8px 10px; }
+            treeview:selected { background: #3c4043; color: #fff; }
+            button { padding: 7px 11px; background: #303134; color: #e8eaed; border: 1px solid #5f6368; border-radius: 4px; }
+            button:hover { background: #3c4043; }
+            button.accent { background: #3c4043; color: #fff; border-color: #70757a; }
+            button.nav { background: transparent; border-color: transparent; color: #bdc1c6; }
+            button.nav-active { background: #3c4043; color: #fff; border-color: #5f6368; }
+            .video-card { background: #292a2d; border: 1px solid #5f6368; border-radius: 4px; padding: 7px; }
         """)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         shell = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
@@ -65,27 +68,26 @@ class LocalFlixWindow(Gtk.Window):
         shell.pack_start(sidebar, False, True, 0)
 
         brand = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
-        mark = Gtk.Label(label='▶')
-        mark.get_style_context().add_class('brand-icon')
-        brand.pack_start(mark, False, False, 0)
         brand_name = Gtk.Label(label='LocalFlix', xalign=0)
         brand_name.get_style_context().add_class('brand')
         brand.pack_start(brand_name, False, False, 0)
         sidebar.pack_start(brand, False, False, 12)
         self.nav_buttons = {}
-        for key, label in [('home', '⌂   Ana səhifə'), ('library', '▣   Kitabxana'), ('settings', '⚙   Parametrlər')]:
+        for key, label in [('home', 'Ana səhifə'), ('library', 'Kitabxana'), ('settings', 'Parametrlər')]:
             button = Gtk.Button(label=label)
             button.set_halign(Gtk.Align.FILL)
             button.get_style_context().add_class('nav')
             button.connect('clicked', self.on_nav, key)
             sidebar.pack_start(button, False, False, 0)
             self.nav_buttons[key] = button
-        sidebar.pack_end(Gtk.Label(label='●  Oflayn kitabxana', xalign=0), False, False, 6)
+        offline = Gtk.Label(label='Oflayn kitabxana', xalign=0)
+        offline.get_style_context().add_class('muted')
+        sidebar.pack_end(offline, False, False, 6)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=15)
         outer.set_border_width(24)
         shell.pack_start(outer, True, True, 0)
-        title = Gtk.Label(label='Video kitabxanam', xalign=0)
+        title = Gtk.Label(label='Kitabxana', xalign=0)
         title.get_style_context().add_class('title')
         outer.pack_start(title, False, False, 0)
 
@@ -94,10 +96,10 @@ class LocalFlixWindow(Gtk.Window):
         self.entry.set_placeholder_text('Video axtar…')
         self.entry.connect('changed', self.on_search)
         searchrow.pack_start(self.entry, True, True, 0)
-        refresh = Gtk.Button(label='⟳')
+        refresh = Gtk.Button(label='Yenilə')
         refresh.connect('clicked', lambda *_: self.refresh())
         searchrow.pack_start(refresh, False, False, 0)
-        self.view_button = Gtk.Button(label='▦ Kart görünüşü')
+        self.view_button = Gtk.Button(label='Kartlar')
         self.view_button.connect('clicked', self.toggle_view)
         searchrow.pack_start(self.view_button, False, False, 0)
         outer.pack_start(searchrow, False, False, 0)
@@ -108,17 +110,17 @@ class LocalFlixWindow(Gtk.Window):
         self.url_entry.set_placeholder_text('YouTube linkini bura yapışdırın')
         self.url_entry.connect('activate', lambda *_: self.download_video())
         self.downloadrow.pack_start(self.url_entry, True, True, 0)
-        self.download_button = Gtk.Button(label='⬇  Endir')
+        self.download_button = Gtk.Button(label='Endir')
         self.download_button.get_style_context().add_class('accent')
         self.download_button.connect('clicked', lambda *_: self.download_video())
         self.downloadrow.pack_start(self.download_button, False, False, 0)
         outer.pack_start(self.downloadrow, False, False, 0)
 
         sectionrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
-        section = Gtk.Label(label='▍  Filmlər və videolar', xalign=0)
+        section = Gtk.Label(label='Videolar', xalign=0)
         section.get_style_context().add_class('section')
         sectionrow.pack_start(section, True, True, 0)
-        add = Gtk.Button(label='▣  Qovluq əlavə et')
+        add = Gtk.Button(label='Qovluq əlavə et')
         add.connect('clicked', self.add_folder)
         sectionrow.pack_end(add, False, False, 0)
         outer.pack_start(sectionrow, False, False, 0)
@@ -144,7 +146,7 @@ class LocalFlixWindow(Gtk.Window):
         self.status = Gtk.Label(label='Kitabxana hazırlanır…', xalign=0)
         self.status.get_style_context().add_class('muted')
         bottom.pack_start(self.status, True, True, 0)
-        play = Gtk.Button(label='▶  Oynat')
+        play = Gtk.Button(label='Oynat')
         play.get_style_context().add_class('accent')
         play.connect('clicked', lambda *_: self.play())
         bottom.pack_end(play, False, False, 0)
@@ -179,6 +181,10 @@ class LocalFlixWindow(Gtk.Window):
             label = Gtk.Label(label='📁  ' + folder, xalign=0)
             label.set_selectable(True)
             box.pack_start(label, False, False, 0)
+        for folder in self.flat_folders:
+            label = Gtk.Label(label='🎥  OBS: ' + folder, xalign=0)
+            label.set_selectable(True)
+            box.pack_start(label, False, False, 0)
         box.show_all()
         response = dialog.run()
         dialog.destroy()
@@ -195,7 +201,7 @@ class LocalFlixWindow(Gtk.Window):
     def toggle_view(self, *_args):
         if self.view_mode == 'list':
             self.view_mode = 'cards'
-            self.view_button.set_label('☰ Siyahı görünüşü')
+            self.view_button.set_label('Siyahı')
             self.cards = Gtk.FlowBox()
             self.cards.set_selection_mode(Gtk.SelectionMode.SINGLE)
             self.cards.set_max_children_per_line(5)
@@ -212,7 +218,7 @@ class LocalFlixWindow(Gtk.Window):
             self.content_stack.set_visible_child_name('cards')
         else:
             self.view_mode = 'list'
-            self.view_button.set_label('▦ Kart görünüşü')
+            self.view_button.set_label('Kartlar')
             self.content_stack.set_visible_child_name('list')
         self.render()
 
@@ -279,13 +285,14 @@ class LocalFlixWindow(Gtk.Window):
         dialog.destroy()
         if folder and self.settings.add_folder(folder):
             self.folders = self.settings.get_folders()
+            self.flat_folders = self.settings.get_flat_folders()
             self.refresh()
 
     def refresh(self):
         self.status.set_text('Videolar axtarılır…')
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)
-        self.videos = scan_videos(self.folders)
+        self.videos = scan_videos(self.folders, self.flat_folders)
         self.render()
 
     def download_video(self):
@@ -317,6 +324,7 @@ class LocalFlixWindow(Gtk.Window):
         if code == 0:
             self.settings.add_folder(destination)
             self.folders = self.settings.get_folders()
+            self.flat_folders = self.settings.get_flat_folders()
             self.url_entry.set_text('')
             self.refresh()
             self.status.set_text('Endirmə tamamlandı · video kitabxanaya əlavə edildi')

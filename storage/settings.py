@@ -10,6 +10,7 @@ class AppSettings:
         self.data = self._load()
         if 'folders' not in self.data:
             self.data['folders'] = [str(Path.home() / 'Videos'), str(Path.home() / 'Downloads')]
+        self.data.setdefault('flat_folders', [])
         self.data.setdefault('recently_watched', [])
         self._save()
 
@@ -27,13 +28,22 @@ class AppSettings:
     def get_folders(self):
         return list(self.data['folders'])
 
-    def add_folder(self, folder):
+    def add_folder(self, folder, recursive=True):
         folder = str(Path(folder).expanduser())
-        if folder in self.data['folders']:
+        key = 'folders' if recursive else 'flat_folders'
+        other_key = 'flat_folders' if recursive else 'folders'
+        if folder in self.data[key]:
             return False
+        self.data[other_key] = [item for item in self.data[other_key] if item != folder]
         self.data['folders'].append(folder)
+        if not recursive:
+            self.data['folders'].remove(folder)
+            self.data['flat_folders'].append(folder)
         self._save()
         return True
+
+    def get_flat_folders(self):
+        return list(self.data['flat_folders'])
 
     def remember_watched(self, path):
         path = str(Path(path))
