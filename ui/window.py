@@ -2,8 +2,8 @@
 import hashlib
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlparse
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -12,7 +12,8 @@ gi.require_version('Pango', '1.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
 
 from downloads.youtube import download_youtube, is_youtube_url, ytdlp_available
-from library.scanner import detect_obs_recording_folders, scan_videos, search_videos
+from library.rust_indexer import load_cached_videos, scan_entire_device
+from library.scanner import search_videos
 from player.player import play_video, PlayerError
 from storage.settings import AppSettings
 
@@ -21,13 +22,13 @@ class LocalFlixWindow(Gtk.Window):
     TEXT = {
         'az': {
             'window': 'LocalFlix — Video kitabxanası', 'library': 'Kitabxana',
-            'settings': 'Parametrlər', 'offline': 'Oflayn kitabxana', 'search': 'Video axtar…',
+            'settings': 'Parametrlər', 'offline': 'Qoşulu disklər', 'search': 'Video axtar…',
             'refresh': 'Yenilə', 'cards': 'Kartlar', 'list': 'Siyahı', 'youtube': 'YouTube linkini bura yapışdırın',
-            'download': 'Endir', 'videos': 'Videolar', 'add_folder': 'Qovluq əlavə et', 'play': 'Oynat',
+            'download': 'Endir', 'videos': 'Videolar', 'play': 'Oynat',
             'name': 'Ad', 'date': 'Tarix', 'size': 'Ölçü', 'preparing': 'Kitabxana hazırlanır…',
-            'settings_title': 'Parametrlər', 'close': 'Bağla', 'folders_title': 'Video axtarılan qovluqlar',
-            'obs': 'OBS', 'choose_folder': 'Video qovluğunu seç', 'cancel': 'Ləğv et', 'choose': 'Seç',
-            'searching': 'Videolar axtarılır…', 'download_started': 'YouTube videosu endirilir…',
+            'settings_title': 'Parametrlər', 'close': 'Bağla',
+            'searching': 'Kompüterdəki videolar axtarılır…', 'scan_error': 'Videoları axtarmaq mümkün olmadı: {error}',
+            'download_started': 'YouTube videosu endirilir…',
             'download_progress': 'Endirilir… {progress}', 'download_done': 'Endirmə tamamlandı · video kitabxanaya əlavə edildi',
             'download_failed': 'Endirmə baş tutmadı', 'download_error': 'Video endirilə bilmədi. İnternet bağlantısını və linki yoxlayın.',
             'start_error': 'Endirməni başlatmaq mümkün olmadı:\n{error}', 'invalid_url': 'YouTube linki daxil edin.',
@@ -37,13 +38,13 @@ class LocalFlixWindow(Gtk.Window):
         },
         'en': {
             'window': 'LocalFlix — Video library', 'library': 'Library',
-            'settings': 'Settings', 'offline': 'Offline library', 'search': 'Search videos…',
+            'settings': 'Settings', 'offline': 'Mounted drives', 'search': 'Search videos…',
             'refresh': 'Refresh', 'cards': 'Cards', 'list': 'List', 'youtube': 'Paste a YouTube link here',
-            'download': 'Download', 'videos': 'Videos', 'add_folder': 'Add folder', 'play': 'Play',
+            'download': 'Download', 'videos': 'Videos', 'play': 'Play',
             'name': 'Name', 'date': 'Date', 'size': 'Size', 'preparing': 'Preparing library…',
-            'settings_title': 'Settings', 'close': 'Close', 'folders_title': 'Folders searched for videos',
-            'obs': 'OBS', 'choose_folder': 'Choose video folder', 'cancel': 'Cancel', 'choose': 'Select',
-            'searching': 'Searching for videos…', 'download_started': 'Downloading YouTube video…',
+            'settings_title': 'Settings', 'close': 'Close',
+            'searching': 'Searching for videos on this computer…', 'scan_error': 'Could not search for videos: {error}',
+            'download_started': 'Downloading YouTube video…',
             'download_progress': 'Downloading… {progress}', 'download_done': 'Download complete · video added to library',
             'download_failed': 'Download failed', 'download_error': 'Could not download the video. Check your internet connection and link.',
             'start_error': 'Could not start the download:\n{error}', 'invalid_url': 'Enter a YouTube link.',
@@ -61,21 +62,23 @@ class LocalFlixWindow(Gtk.Window):
         self.language = self.settings.get_language()
         self.language_combo = None
         self.settings_dialog = None
-        for obs_folder in detect_obs_recording_folders():
-            self.settings.add_folder(obs_folder, recursive=False)
-        self.folders = self.settings.get_folders()
-        self.flat_folders = self.settings.get_flat_folders()
         self.videos = []
+        self._scan_running = False
+        self._scan_again = False
         self.query = ''
         self.view_mode = 'list'
         self.cover_cache = Path.home() / '.cache' / 'localflix' / 'covers'
         self.cover_cache.mkdir(parents=True, exist_ok=True)
         self.pixbufs = {}
+        self.pending_covers = set()
+        self.failed_covers = set()
+        self.cover_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix='localflix-covers')
         self._build()
         self.apply_language()
         self.nav_buttons['library'].get_style_context().add_class('nav-active')
         self.toggle_view()
         self.refresh()
+        self.connect('destroy', self._shutdown_workers)
 
     def _build(self):
         css = Gtk.CssProvider()
@@ -160,10 +163,6 @@ class LocalFlixWindow(Gtk.Window):
         section = self.section_label
         section.get_style_context().add_class('section')
         sectionrow.pack_start(section, True, True, 0)
-        add = Gtk.Button()
-        self.add_folder_button = add
-        add.connect('clicked', self.add_folder)
-        sectionrow.pack_end(add, False, False, 0)
         outer.pack_start(sectionrow, False, False, 0)
 
         self.store = Gtk.ListStore(str, str, str, str, GdkPixbuf.Pixbuf)
@@ -210,19 +209,13 @@ class LocalFlixWindow(Gtk.Window):
             self.language_combo.set_active_id(self.language)
         if self.settings_dialog:
             self.settings_dialog.set_title(self.tr('settings_title'))
-            self.settings_heading.set_text(self.tr('folders_title'))
             self.settings_close_button.set_label(self.tr('close'))
-            self.settings_add_button.set_label(self.tr('add_folder'))
-            for label, folder, is_obs in self.settings_folder_labels:
-                prefix = f"{self.tr('obs')}: " if is_obs else ''
-                label.set_text(prefix + folder)
         self.title_label.set_text(self.tr('library'))
         self.entry.set_placeholder_text(self.tr('search'))
         self.refresh_button.set_label(self.tr('refresh'))
         self.url_entry.set_placeholder_text(self.tr('youtube'))
         self.download_button.set_label(self.tr('download'))
         self.section_label.set_text(self.tr('videos'))
-        self.add_folder_button.set_label(self.tr('add_folder'))
         self.play_button.set_label(self.tr('play'))
         for column, key in zip(self.table_columns, ('name', 'date', 'size')):
             column.set_title(self.tr(key))
@@ -251,7 +244,6 @@ class LocalFlixWindow(Gtk.Window):
         dialog = Gtk.Dialog(title=self.tr('settings_title'), transient_for=self, flags=0)
         self.settings_dialog = dialog
         self.settings_close_button = dialog.add_button(self.tr('close'), Gtk.ResponseType.CLOSE)
-        self.settings_add_button = dialog.add_button(self.tr('add_folder'), Gtk.ResponseType.APPLY)
         box = dialog.get_content_area()
         box.set_spacing(10)
         box.set_border_width(18)
@@ -265,29 +257,12 @@ class LocalFlixWindow(Gtk.Window):
         language_row.pack_start(self.language_combo, False, False, 0)
         box.pack_start(language_row, False, False, 0)
         self.language_combo.set_active_id(self.language)
-        self.settings_heading = Gtk.Label(label=self.tr('folders_title'), xalign=0)
-        self.settings_heading.get_style_context().add_class('section')
-        box.pack_start(self.settings_heading, False, False, 0)
-        self.settings_folder_labels = []
-        for folder in self.folders:
-            label = Gtk.Label(label=folder, xalign=0)
-            label.set_selectable(True)
-            box.pack_start(label, False, False, 0)
-            self.settings_folder_labels.append((label, folder, False))
-        for folder in self.flat_folders:
-            label = Gtk.Label(label=f"{self.tr('obs')}: {folder}", xalign=0)
-            label.set_selectable(True)
-            box.pack_start(label, False, False, 0)
-            self.settings_folder_labels.append((label, folder, True))
         box.show_all()
         response = dialog.run()
         dialog.destroy()
         self.settings_dialog = None
         self.language_combo = None
         self.language_label = None
-        self.settings_folder_labels = []
-        if response == Gtk.ResponseType.APPLY:
-            self.add_folder()
         for button in self.nav_buttons.values():
             button.get_style_context().remove_class('nav-active')
         self.nav_buttons['library'].get_style_context().add_class('nav-active')
@@ -311,6 +286,8 @@ class LocalFlixWindow(Gtk.Window):
             self.card_scroll = Gtk.ScrolledWindow()
             self.card_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
             self.card_scroll.add(self.cards)
+            self.card_scroll.get_vadjustment().connect('value-changed', self._queue_visible_covers)
+            self.card_scroll.connect('size-allocate', self._queue_visible_covers)
             self.content_stack.add_named(self.card_scroll, 'cards')
             self.card_scroll.show_all()
             self.content_stack.set_visible_child_name('cards')
@@ -328,17 +305,66 @@ class LocalFlixWindow(Gtk.Window):
             return self.pixbufs[path]
         digest = hashlib.sha1(path.encode('utf-8', errors='replace')).hexdigest()
         cover = self.cover_cache / f'{digest}.jpg'
-        if not cover.exists() and os.path.isfile('/usr/bin/ffmpeg'):
-            import subprocess
-            subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', '00:00:03', '-i', path,
-                '-frames:v', '1', '-vf', 'scale=240:135:force_original_aspect_ratio=decrease,pad=240:135:(ow-iw)/2:(oh-ih)/2',
-                '-y', str(cover)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-        try:
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(cover), 240, 135, True)
-        except Exception:
-            pixbuf = None
+        pixbuf = self._load_cover(cover)
         self.pixbufs[path] = pixbuf
         return pixbuf
+
+    @staticmethod
+    def _load_cover(cover):
+        try:
+            return GdkPixbuf.Pixbuf.new_from_file_at_scale(str(cover), 240, 135, True)
+        except Exception:
+            return None
+
+    def _generate_cover(self, path, image):
+        import subprocess
+        digest = hashlib.sha1(path.encode('utf-8', errors='replace')).hexdigest()
+        cover = self.cover_cache / f'{digest}.jpg'
+        pixbuf = None
+        if os.path.isfile('/usr/bin/ffmpeg') or __import__('shutil').which('ffmpeg'):
+            try:
+                subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', '00:00:03', '-i', path,
+                    '-frames:v', '1', '-vf', 'scale=240:135:force_original_aspect_ratio=decrease,pad=240:135:(ow-iw)/2:(oh-ih)/2',
+                    '-y', str(cover)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=20, check=False)
+                pixbuf = self._load_cover(cover)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        GLib.idle_add(self._apply_cover, path, image, pixbuf)
+
+    def _apply_cover(self, path, image, pixbuf):
+        self.pending_covers.discard(path)
+        self.pixbufs[path] = pixbuf
+        if pixbuf:
+            image.set_from_pixbuf(pixbuf)
+        else:
+            self.failed_covers.add(path)
+        return GLib.SOURCE_REMOVE
+
+    def _queue_visible_covers(self, *_args):
+        if self.view_mode != 'cards' or not hasattr(self, 'card_scroll'):
+            return GLib.SOURCE_REMOVE
+        adjustment = self.card_scroll.get_vadjustment()
+        top = adjustment.get_value()
+        bottom = top + max(adjustment.get_page_size(), 500)
+        for flow_child in self.cards.get_children():
+            allocation = flow_child.get_allocation()
+            if allocation.y + allocation.height < top - 160 or allocation.y > bottom + 160:
+                continue
+            eventbox = flow_child.get_child()
+            path = getattr(eventbox, 'video_path', None)
+            image = getattr(eventbox, 'thumbnail_image', None)
+            if not path or not image or path in self.pending_covers or path in self.failed_covers:
+                continue
+            if self.cover_for(path):
+                image.set_from_pixbuf(self.pixbufs[path])
+                continue
+            self.pending_covers.add(path)
+            self.cover_executor.submit(self._generate_cover, path, image)
+        return GLib.SOURCE_REMOVE
+
+    def _shutdown_workers(self, *_args):
+        self.cover_executor.shutdown(wait=False, cancel_futures=True)
 
     def add_card(self, path, title):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
@@ -347,6 +373,9 @@ class LocalFlixWindow(Gtk.Window):
         image = Gtk.Image.new_from_pixbuf(pixbuf) if pixbuf else Gtk.Image.new_from_icon_name('video-x-generic', Gtk.IconSize.DIALOG)
         if not pixbuf:
             image.set_size_request(240, 135)
+            if path not in self.pending_covers:
+                self.pending_covers.add(path)
+                self.cover_executor.submit(self._generate_cover, path, image)
         card.pack_start(image, False, False, 0)
         label = Gtk.Label(label=title, xalign=0)
         label.set_ellipsize(Pango.EllipsizeMode.END)
@@ -366,6 +395,7 @@ class LocalFlixWindow(Gtk.Window):
         eventbox.add(card)
         eventbox.get_style_context().add_class('video-card')
         eventbox.video_path = path
+        eventbox.thumbnail_image = image
         self.cards.add(eventbox)
 
     def on_key(self, _window, event):
@@ -374,24 +404,42 @@ class LocalFlixWindow(Gtk.Window):
             return True
         return False
 
-    def add_folder(self, *_args):
-        dialog = Gtk.FileChooserDialog(title=self.tr('choose_folder'), parent=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            buttons=(self.tr('cancel'), Gtk.ResponseType.CANCEL, self.tr('choose'), Gtk.ResponseType.ACCEPT))
-        response = dialog.run()
-        folder = dialog.get_filename() if response == Gtk.ResponseType.ACCEPT else None
-        dialog.destroy()
-        if folder and self.settings.add_folder(folder):
-            self.folders = self.settings.get_folders()
-            self.flat_folders = self.settings.get_flat_folders()
-            self.refresh()
-
     def refresh(self):
+        if self._scan_running:
+            self._scan_again = True
+            return
+        if not self.videos:
+            self.videos = [path for path in load_cached_videos() if os.path.isfile(path)]
+            if self.videos:
+                self.render()
+        self._scan_running = True
+        self.refresh_button.set_sensitive(False)
         self.status.set_text(self.tr('searching'))
-        while Gtk.events_pending():
-            Gtk.main_iteration_do(False)
-        self.videos = scan_videos(self.folders, self.flat_folders)
+        threading.Thread(target=self._scan_worker, daemon=True).start()
+
+    def _scan_worker(self):
+        try:
+            videos = scan_entire_device()
+            GLib.idle_add(self._scan_finished, videos)
+        except Exception as exc:
+            GLib.idle_add(self._scan_failed, str(exc))
+
+    def _scan_finished(self, videos):
+        self.videos = videos
+        self._scan_running = False
+        self.refresh_button.set_sensitive(True)
         self.render()
+        if self._scan_again:
+            self._scan_again = False
+            GLib.idle_add(self.refresh)
+        return GLib.SOURCE_REMOVE
+
+    def _scan_failed(self, error):
+        self._scan_running = False
+        self._scan_again = False
+        self.refresh_button.set_sensitive(True)
+        self.status.set_text(self.tr('scan_error', error=error))
+        return GLib.SOURCE_REMOVE
 
     def download_video(self):
         url = self.url_entry.get_text().strip()
@@ -420,9 +468,6 @@ class LocalFlixWindow(Gtk.Window):
         self.download_button.set_sensitive(True)
         self.url_entry.set_sensitive(True)
         if code == 0:
-            self.settings.add_folder(destination)
-            self.folders = self.settings.get_folders()
-            self.flat_folders = self.settings.get_flat_folders()
             self.url_entry.set_text('')
             self.refresh()
             self.status.set_text(self.tr('download_done'))
@@ -466,6 +511,7 @@ class LocalFlixWindow(Gtk.Window):
                 self.store.append([name, date_text, size_text, path, None])
         if self.view_mode == 'cards':
             self.cards.show_all()
+            GLib.idle_add(self._queue_visible_covers)
         self.status.set_text(self.tr('video_count', shown=len(paths), indexed=len(self.videos)))
 
     def play(self):

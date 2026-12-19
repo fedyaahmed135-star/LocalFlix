@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0 — 2026-12-19
+
+- Added a Rust indexer that searches accessible mounted drives for video files.
+- Moved full-drive scans to a background task and added an incremental disk cache.
+- Removed manual folder and OBS entries from Settings. The library discovers videos automatically.
+- Kept video thumbnails loading in the background as cards become visible.
+
 ## v1.3.1 — 2026-12-19
 
 - Moved the language selector into Settings.

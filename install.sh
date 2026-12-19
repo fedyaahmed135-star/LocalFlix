@@ -6,6 +6,13 @@ RUNNER="$APP_DIR/run.sh"
 APP_ID=localflix
 APP_NAME=LocalFlix
 
+if ! command -v cargo >/dev/null 2>&1; then
+    printf 'Rust və Cargo tələb olunur. Rust quraşdırın və install.sh faylını yenidən başladın.\n' >&2
+    exit 1
+fi
+
+cargo build --release --manifest-path "$APP_DIR/rust/indexer/Cargo.toml"
+
 chmod +x "$RUNNER"
 mkdir -p "$HOME/.local/share/applications"
 
