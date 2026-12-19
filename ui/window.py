@@ -59,6 +59,8 @@ class LocalFlixWindow(Gtk.Window):
         self.set_position(Gtk.WindowPosition.CENTER)
         self.settings = AppSettings()
         self.language = self.settings.get_language()
+        self.language_combo = None
+        self.settings_dialog = None
         for obs_folder in detect_obs_recording_folders():
             self.settings.add_folder(obs_folder, recursive=False)
         self.folders = self.settings.get_folders()
@@ -121,17 +123,6 @@ class LocalFlixWindow(Gtk.Window):
         offline.get_style_context().add_class('muted')
         sidebar.pack_end(offline, False, False, 6)
         self.offline_label = offline
-        language_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.language_label = Gtk.Label(xalign=0)
-        self.language_label.get_style_context().add_class('muted')
-        language_row.pack_start(self.language_label, False, False, 0)
-        self.language_combo = Gtk.ComboBoxText()
-        self.language_combo.append('az', 'AZ')
-        self.language_combo.append('en', 'EN')
-        self.language_combo.connect('changed', self.on_language_changed)
-        language_row.pack_end(self.language_combo, False, False, 0)
-        sidebar.pack_end(language_row, False, False, 0)
-
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=15)
         outer.set_border_width(24)
         shell.pack_start(outer, True, True, 0)
@@ -214,8 +205,17 @@ class LocalFlixWindow(Gtk.Window):
         self.nav_buttons['library'].set_label(self.tr('library'))
         self.nav_buttons['settings'].set_label(self.tr('settings'))
         self.offline_label.set_text(self.tr('offline'))
-        self.language_label.set_text(self.tr('language'))
-        self.language_combo.set_active_id(self.language)
+        if self.language_combo:
+            self.language_label.set_text(self.tr('language'))
+            self.language_combo.set_active_id(self.language)
+        if self.settings_dialog:
+            self.settings_dialog.set_title(self.tr('settings_title'))
+            self.settings_heading.set_text(self.tr('folders_title'))
+            self.settings_close_button.set_label(self.tr('close'))
+            self.settings_add_button.set_label(self.tr('add_folder'))
+            for label, folder, is_obs in self.settings_folder_labels:
+                prefix = f"{self.tr('obs')}: " if is_obs else ''
+                label.set_text(prefix + folder)
         self.title_label.set_text(self.tr('library'))
         self.entry.set_placeholder_text(self.tr('search'))
         self.refresh_button.set_label(self.tr('refresh'))
@@ -249,25 +249,43 @@ class LocalFlixWindow(Gtk.Window):
 
     def open_settings(self):
         dialog = Gtk.Dialog(title=self.tr('settings_title'), transient_for=self, flags=0)
-        dialog.add_button(self.tr('close'), Gtk.ResponseType.CLOSE)
-        dialog.add_button(self.tr('add_folder'), Gtk.ResponseType.APPLY)
+        self.settings_dialog = dialog
+        self.settings_close_button = dialog.add_button(self.tr('close'), Gtk.ResponseType.CLOSE)
+        self.settings_add_button = dialog.add_button(self.tr('add_folder'), Gtk.ResponseType.APPLY)
         box = dialog.get_content_area()
         box.set_spacing(10)
         box.set_border_width(18)
-        heading = Gtk.Label(label=self.tr('folders_title'), xalign=0)
-        heading.get_style_context().add_class('section')
-        box.pack_start(heading, False, False, 0)
+        language_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.language_label = Gtk.Label(label=self.tr('language'), xalign=0)
+        self.language_combo = Gtk.ComboBoxText()
+        self.language_combo.append('az', 'AZ')
+        self.language_combo.append('en', 'EN')
+        self.language_combo.connect('changed', self.on_language_changed)
+        language_row.pack_start(self.language_label, False, False, 0)
+        language_row.pack_start(self.language_combo, False, False, 0)
+        box.pack_start(language_row, False, False, 0)
+        self.language_combo.set_active_id(self.language)
+        self.settings_heading = Gtk.Label(label=self.tr('folders_title'), xalign=0)
+        self.settings_heading.get_style_context().add_class('section')
+        box.pack_start(self.settings_heading, False, False, 0)
+        self.settings_folder_labels = []
         for folder in self.folders:
-            label = Gtk.Label(label='📁  ' + folder, xalign=0)
+            label = Gtk.Label(label=folder, xalign=0)
             label.set_selectable(True)
             box.pack_start(label, False, False, 0)
+            self.settings_folder_labels.append((label, folder, False))
         for folder in self.flat_folders:
             label = Gtk.Label(label=f"{self.tr('obs')}: {folder}", xalign=0)
             label.set_selectable(True)
             box.pack_start(label, False, False, 0)
+            self.settings_folder_labels.append((label, folder, True))
         box.show_all()
         response = dialog.run()
         dialog.destroy()
+        self.settings_dialog = None
+        self.language_combo = None
+        self.language_label = None
+        self.settings_folder_labels = []
         if response == Gtk.ResponseType.APPLY:
             self.add_folder()
         for button in self.nav_buttons.values():

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.1 — 2026-12-19
+
+- Moved the language selector into Settings.
+- Removed emoji markers from the folder list in Settings.
+
 ## v1.3.0 — 2026-12-19
 
 - Combined the Home and Library sections into one Library page.
