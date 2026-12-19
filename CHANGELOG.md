@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.0 — 2026-12-19
+
+- Added English and Azerbaijani interface languages.
+- Saved the selected language in the user's settings.
+
 ## v1.1.0 — 2026-12-12
 
 - Simplified the main window with a neutral dark theme and clearer control labels.

@@ -12,6 +12,7 @@ class AppSettings:
             self.data['folders'] = [str(Path.home() / 'Videos'), str(Path.home() / 'Downloads')]
         self.data.setdefault('flat_folders', [])
         self.data.setdefault('recently_watched', [])
+        self.data.setdefault('language', 'az')
         self._save()
 
     def _load(self):
@@ -54,3 +55,12 @@ class AppSettings:
 
     def recently_watched(self):
         return list(self.data['recently_watched'])
+
+    def get_language(self):
+        return self.data.get('language', 'az')
+
+    def set_language(self, language):
+        if language not in ('az', 'en'):
+            return
+        self.data['language'] = language
+        self._save()
