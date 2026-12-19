@@ -2,7 +2,7 @@
 
 LocalFlix is a GTK desktop app for searching, browsing, and playing locally stored videos.
 
-The interface is available in English and Azerbaijani. The selected language is remembered. LocalFlix also detects OBS recording folders automatically.
+The interface is available in English and Azerbaijani. The selected language is remembered. One Library page contains search, card and list views, and YouTube downloads. LocalFlix also detects OBS recording folders automatically.
 
 ## Run the app
 
@@ -35,7 +35,7 @@ Python 3 and PyGObject for GTK 3 are required. YouTube downloads require `yt-dlp
 
 LocalFlix kompüterdə saxlanılan videoları axtarmaq, gözdən keçirmək və oynatmaq üçün GTK masaüstü tətbiqidir.
 
-İnterfeys ingilis və Azərbaycan dillərindədir, seçilmiş dili yadda saxlayır. OBS yazı qovluqları da avtomatik tapılır.
+İnterfeys ingilis və Azərbaycan dillərindədir, seçilmiş dili yadda saxlayır. Axtarış, kart və siyahı görünüşü, eləcə də YouTube endirməsi vahid Kitabxana səhifəsindədir. OBS yazı qovluqları da avtomatik tapılır.
 
 ## Tətbiqi işə salmaq
 

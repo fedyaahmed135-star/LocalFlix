@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.0 — 2026-12-19
+
+- Combined the Home and Library sections into one Library page.
+- Kept card and list views, search, and YouTube downloads together in the library.
+
 ## v1.2.0 — 2026-12-19
 
 - Added English and Azerbaijani interface languages.

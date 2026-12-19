@@ -20,7 +20,7 @@ from storage.settings import AppSettings
 class LocalFlixWindow(Gtk.Window):
     TEXT = {
         'az': {
-            'window': 'LocalFlix — Video kitabxanası', 'home': 'Ana səhifə', 'library': 'Kitabxana',
+            'window': 'LocalFlix — Video kitabxanası', 'library': 'Kitabxana',
             'settings': 'Parametrlər', 'offline': 'Oflayn kitabxana', 'search': 'Video axtar…',
             'refresh': 'Yenilə', 'cards': 'Kartlar', 'list': 'Siyahı', 'youtube': 'YouTube linkini bura yapışdırın',
             'download': 'Endir', 'videos': 'Videolar', 'add_folder': 'Qovluq əlavə et', 'play': 'Oynat',
@@ -36,7 +36,7 @@ class LocalFlixWindow(Gtk.Window):
             'video_count': '{shown} video göstərilir · {indexed} video indeksləndi', 'language': 'Dil',
         },
         'en': {
-            'window': 'LocalFlix — Video library', 'home': 'Home', 'library': 'Library',
+            'window': 'LocalFlix — Video library', 'library': 'Library',
             'settings': 'Settings', 'offline': 'Offline library', 'search': 'Search videos…',
             'refresh': 'Refresh', 'cards': 'Cards', 'list': 'List', 'youtube': 'Paste a YouTube link here',
             'download': 'Download', 'videos': 'Videos', 'add_folder': 'Add folder', 'play': 'Play',
@@ -71,7 +71,7 @@ class LocalFlixWindow(Gtk.Window):
         self.pixbufs = {}
         self._build()
         self.apply_language()
-        self.nav_buttons['home'].get_style_context().add_class('nav-active')
+        self.nav_buttons['library'].get_style_context().add_class('nav-active')
         self.toggle_view()
         self.refresh()
 
@@ -110,7 +110,7 @@ class LocalFlixWindow(Gtk.Window):
         brand.pack_start(brand_name, False, False, 0)
         sidebar.pack_start(brand, False, False, 12)
         self.nav_buttons = {}
-        for key in ('home', 'library', 'settings'):
+        for key in ('library', 'settings'):
             button = Gtk.Button()
             button.set_halign(Gtk.Align.FILL)
             button.get_style_context().add_class('nav')
@@ -211,7 +211,6 @@ class LocalFlixWindow(Gtk.Window):
 
     def apply_language(self):
         self.set_title(self.tr('window'))
-        self.nav_buttons['home'].set_label(self.tr('home'))
         self.nav_buttons['library'].set_label(self.tr('library'))
         self.nav_buttons['settings'].set_label(self.tr('settings'))
         self.offline_label.set_text(self.tr('offline'))
@@ -239,18 +238,14 @@ class LocalFlixWindow(Gtk.Window):
         self.render()
 
     def on_nav(self, _button, page):
+        if page == 'settings':
+            self.open_settings()
+            return
         for key, button in self.nav_buttons.items():
             context = button.get_style_context()
             context.remove_class('nav-active')
             if key == page:
                 context.add_class('nav-active')
-        if page == 'settings':
-            self.open_settings()
-            return
-        desired = 'cards' if page == 'home' else 'list'
-        if self.view_mode != desired:
-            self.toggle_view()
-        self.downloadrow.set_visible(page == 'home')
 
     def open_settings(self):
         dialog = Gtk.Dialog(title=self.tr('settings_title'), transient_for=self, flags=0)
@@ -277,7 +272,7 @@ class LocalFlixWindow(Gtk.Window):
             self.add_folder()
         for button in self.nav_buttons.values():
             button.get_style_context().remove_class('nav-active')
-        self.nav_buttons['home' if self.view_mode == 'cards' else 'library'].get_style_context().add_class('nav-active')
+        self.nav_buttons['library'].get_style_context().add_class('nav-active')
 
     def on_search(self, _entry):
         self.query = self.entry.get_text().strip().casefold()
