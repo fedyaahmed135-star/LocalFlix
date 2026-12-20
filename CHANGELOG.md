@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.2 — 2026-12-20
+
+- Excluded MP4 assets stored inside game mods and common application directories.
+- Kept ordinary MP4 files in user folders and mounted drives visible.
+- Started a fresh index cache for the new path filters.
+
 ## v1.4.1 — 2026-12-20
 
 - Limited the library to MP4 files.

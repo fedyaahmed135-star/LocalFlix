@@ -17,7 +17,7 @@ def _binary_path():
 
 
 def _cache_path():
-    return Path.home() / '.cache' / 'localflix' / 'video-index-v2-mp4.db'
+    return Path.home() / '.cache' / 'localflix' / 'video-index-v3-user-mp4.db'
 
 
 def _ensure_indexer():

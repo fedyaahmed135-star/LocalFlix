@@ -30,6 +30,52 @@ const NON_STORAGE_FILESYSTEMS: &[&str] = &[
     "fuse.portal",
     "fuse.gvfsd-fuse",
 ];
+const EXCLUDED_DIRECTORY_NAMES: &[&str] = &[
+    ".android",
+    ".cache",
+    ".config",
+    ".local",
+    ".minecraft",
+    ".steam",
+    ".tlauncher",
+    ".var",
+    "android-studio",
+    "app",
+    "appimage",
+    "appimages",
+    "applications",
+    "apps",
+    "asset",
+    "assets",
+    "bin",
+    "build",
+    "curseforge",
+    "dist",
+    "flatpak",
+    "jre",
+    "lib",
+    "minecraft",
+    "modrinth",
+    "multimc",
+    "node_modules",
+    "opt",
+    "plugins",
+    "prismlauncher",
+    "plugin",
+    "resources",
+    "resource",
+    "extension",
+    "extensions",
+    "shader",
+    "shaders",
+    "share",
+    "site-packages",
+    "snap",
+    "steamapps",
+    "target",
+    "textures",
+    "vendor",
+];
 
 #[derive(Default)]
 struct DirectoryRecord {
@@ -151,6 +197,16 @@ fn is_video(path: &Path) -> bool {
         })
 }
 
+fn is_excluded_directory(path: &Path) -> bool {
+    path.components().any(|component| {
+        let name = component.as_os_str().to_string_lossy().to_ascii_lowercase();
+        EXCLUDED_DIRECTORY_NAMES.contains(&name.as_str())
+            || name
+                .split(|character: char| !character.is_ascii_alphanumeric())
+                .any(|part| matches!(part, "mod" | "mods" | "modpack" | "modpacks"))
+    })
+}
+
 fn modified(metadata: &Metadata) -> (i64, i64) {
     (metadata.mtime(), metadata.mtime_nsec())
 }
@@ -234,8 +290,9 @@ fn scan_directory(
     ignored_mounts: &HashSet<PathBuf>,
     index: &mut Index,
 ) {
-    if directory != root
-        && (storage_mounts.contains(directory) || ignored_mounts.contains(directory))
+    if is_excluded_directory(directory)
+        || (directory != root
+            && (storage_mounts.contains(directory) || ignored_mounts.contains(directory)))
     {
         return;
     }
@@ -414,5 +471,34 @@ fn main() {
     if let Err(error) = run() {
         eprintln!("video scan failed: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_excluded_directory, is_video};
+    use std::path::Path;
+
+    #[test]
+    fn excludes_game_mod_and_application_assets() {
+        assert!(is_excluded_directory(Path::new(
+            "/home/user/.minecraft/mods"
+        )));
+        assert!(is_excluded_directory(Path::new(
+            "/home/user/Downloads/Some Mod/assets"
+        )));
+        assert!(is_excluded_directory(Path::new("/opt/editor/resources")));
+        assert!(is_excluded_directory(Path::new(
+            "/home/user/.local/share/Steam"
+        )));
+    }
+
+    #[test]
+    fn keeps_regular_video_folders() {
+        assert!(!is_excluded_directory(Path::new("/home/user/Videos/Clips")));
+        assert!(!is_excluded_directory(Path::new(
+            "/home/user/Downloads/Movies"
+        )));
+        assert!(is_video(Path::new("recording.MP4")));
     }
 }

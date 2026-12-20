@@ -14,7 +14,7 @@ python3 app.py
 
 To install a desktop shortcut on another Linux computer, copy the entire `LocalFlix` folder to it, open a terminal in that folder, and run `./install.sh` once. The script creates a shortcut on the desktop and in the applications menu. After that, start the app by clicking the **LocalFlix** shortcut.
 
-The app searches accessible mounted drives for MP4 files. The first scan may take longer. A Rust index is saved in `~/.cache/localflix` to speed up later scans. Some protected system folders may not be readable. Settings and recently watched videos are stored in `~/.config/localflix/settings.json`.
+The app searches accessible mounted drives for MP4 files. It skips common game-mod and application asset folders so bundled animations do not appear as personal videos. The first scan may take longer. A Rust index is saved in `~/.cache/localflix` to speed up later scans. Some protected system folders may not be readable. Settings and recently watched videos are stored in `~/.config/localflix/settings.json`.
 
 ## Project structure
 
@@ -48,7 +48,7 @@ python3 app.py
 
 Başqa Linux kompüterində masaüstü qısayolu yaratmaq üçün `LocalFlix` qovluğunun hamısını həmin kompüterə köçürün, qovluqda terminal açın və `./install.sh` əmrini bir dəfə başladın. Skript masaüstündə və tətbiqlər menyusunda qısayol yaradır. Bundan sonra **LocalFlix** qısayoluna klikləyərək tətbiqi aça bilərsiniz.
 
-Tətbiq icazəsi olan qoşulu disklərdə MP4 fayllarını axtarır. İlk skan bir qədər çox çəkə bilər. Sonrakı skanları sürətləndirmək üçün Rust indeksi `~/.cache/localflix` qovluğunda saxlanılır. Bəzi qorunan sistem qovluqlarını oxumaq mümkün olmaya bilər. Parametrlər və son baxılan videolar `~/.config/localflix/settings.json` faylında saxlanılır.
+Tətbiq icazəsi olan qoşulu disklərdə MP4 fayllarını axtarır. Oyun modlarının və proqramların resurs qovluqlarını ötürür ki, daxili animasiyalar şəxsi video kimi görünməsin. İlk skan bir qədər çox çəkə bilər. Sonrakı skanları sürətləndirmək üçün Rust indeksi `~/.cache/localflix` qovluğunda saxlanılır. Bəzi qorunan sistem qovluqlarını oxumaq mümkün olmaya bilər. Parametrlər və son baxılan videolar `~/.config/localflix/settings.json` faylında saxlanılır.
 
 ## Layihənin quruluşu
 
