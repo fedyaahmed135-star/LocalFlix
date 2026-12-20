@@ -2,7 +2,7 @@
 
 LocalFlix is a GTK desktop app for searching, browsing, and playing locally stored videos.
 
-The interface is available in English and Azerbaijani. The selected language is remembered in Settings. One Library page contains search, card and list views, and YouTube downloads. A Rust indexer searches video files across accessible mounted drives, including OBS recordings.
+The interface is available in English and Azerbaijani. The selected language is remembered in Settings. One Library page contains search, card and list views, and YouTube downloads. A Rust indexer searches MP4 files across accessible mounted drives, including OBS recordings.
 
 ## Run the app
 
@@ -14,7 +14,7 @@ python3 app.py
 
 To install a desktop shortcut on another Linux computer, copy the entire `LocalFlix` folder to it, open a terminal in that folder, and run `./install.sh` once. The script creates a shortcut on the desktop and in the applications menu. After that, start the app by clicking the **LocalFlix** shortcut.
 
-The app searches accessible mounted drives for videos. The first scan may take longer. A Rust index is saved in `~/.cache/localflix` to speed up later scans. Some protected system folders may not be readable. Settings and recently watched videos are stored in `~/.config/localflix/settings.json`.
+The app searches accessible mounted drives for MP4 files. The first scan may take longer. A Rust index is saved in `~/.cache/localflix` to speed up later scans. Some protected system folders may not be readable. Settings and recently watched videos are stored in `~/.config/localflix/settings.json`.
 
 ## Project structure
 
@@ -36,7 +36,7 @@ Python 3, PyGObject for GTK 3, and Rust with Cargo are required. The installer b
 
 LocalFlix kompüterdə saxlanılan videoları axtarmaq, gözdən keçirmək və oynatmaq üçün GTK masaüstü tətbiqidir.
 
-İnterfeys ingilis və Azərbaycan dillərindədir, seçilmiş dil Parametrlərdə yadda saxlanılır. Axtarış, kart və siyahı görünüşü, eləcə də YouTube endirməsi vahid Kitabxana səhifəsindədir. Rust skaneri qoşulu disklərdəki və OBS yazıları daxil olmaqla videoları tapır.
+İnterfeys ingilis və Azərbaycan dillərindədir, seçilmiş dil Parametrlərdə yadda saxlanılır. Axtarış, kart və siyahı görünüşü, eləcə də YouTube endirməsi vahid Kitabxana səhifəsindədir. Rust skaneri qoşulu disklərdəki MP4 fayllarını, OBS yazıları daxil olmaqla tapır.
 
 ## Tətbiqi işə salmaq
 
@@ -48,7 +48,7 @@ python3 app.py
 
 Başqa Linux kompüterində masaüstü qısayolu yaratmaq üçün `LocalFlix` qovluğunun hamısını həmin kompüterə köçürün, qovluqda terminal açın və `./install.sh` əmrini bir dəfə başladın. Skript masaüstündə və tətbiqlər menyusunda qısayol yaradır. Bundan sonra **LocalFlix** qısayoluna klikləyərək tətbiqi aça bilərsiniz.
 
-Tətbiq icazəsi olan qoşulu disklərdə video fayllarını axtarır. İlk skan bir qədər çox çəkə bilər. Sonrakı skanları sürətləndirmək üçün Rust indeksi `~/.cache/localflix` qovluğunda saxlanılır. Bəzi qorunan sistem qovluqlarını oxumaq mümkün olmaya bilər. Parametrlər və son baxılan videolar `~/.config/localflix/settings.json` faylında saxlanılır.
+Tətbiq icazəsi olan qoşulu disklərdə MP4 fayllarını axtarır. İlk skan bir qədər çox çəkə bilər. Sonrakı skanları sürətləndirmək üçün Rust indeksi `~/.cache/localflix` qovluğunda saxlanılır. Bəzi qorunan sistem qovluqlarını oxumaq mümkün olmaya bilər. Parametrlər və son baxılan videolar `~/.config/localflix/settings.json` faylında saxlanılır.
 
 ## Layihənin quruluşu
 

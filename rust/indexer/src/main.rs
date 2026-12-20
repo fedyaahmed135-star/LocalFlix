@@ -6,9 +6,6 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-const VIDEO_EXTENSIONS: &[&str] = &[
-    "mp4", "mkv", "avi", "mov", "webm", "m4v", "mpeg", "mpg", "wmv", "flv", "ogv", "3gp",
-];
 const NON_STORAGE_FILESYSTEMS: &[&str] = &[
     "proc",
     "sysfs",
@@ -135,7 +132,7 @@ fn is_video(path: &Path) -> bool {
     let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
         return false;
     };
-    if !VIDEO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
+    if !extension.eq_ignore_ascii_case("mp4") {
         return false;
     }
     let name = path

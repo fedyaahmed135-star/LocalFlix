@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.1 — 2026-12-20
+
+- Limited the library to MP4 files.
+- Added a new MP4-only index cache so older video formats do not appear from previous scans.
+
 ## v1.4.0 — 2026-12-19
 
 - Added a Rust indexer that searches accessible mounted drives for video files.
