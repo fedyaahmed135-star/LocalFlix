@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.5.0 — 2026-12-20
+
+- Added a ready-to-run Docker image with the desktop and video dependencies included.
+- Added a launcher that downloads the published image or builds it from source.
+- Added desktop shortcut installation for Docker mode and a multi-architecture GitHub Actions publishing workflow.
+
 ## v1.4.2 — 2026-12-20
 
 - Excluded MP4 assets stored inside game mods and common application directories.
